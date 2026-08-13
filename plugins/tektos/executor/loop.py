@@ -42,7 +42,9 @@ Design invariants
 from __future__ import annotations
 
 import logging
+import uuid
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
 from plugins.tektos.executor.errors import TektosExecutorError
@@ -61,6 +63,7 @@ from plugins.tektos.executor.policy import (
     TaskResult,
 )
 from plugins.tektos.executor.resource_guard import ColossusResourceGuard
+from ports.trace_feed import TraceEvent, TraceFeedPort
 
 if TYPE_CHECKING:
     from plugins.tektos.openspec.models import Plan, TaskItem
@@ -189,6 +192,10 @@ class TektosExecutorLoop:
         :class:`TektosResourceGuardBlocked` on refusal. Kept as a
         constructor arg (not a per-call arg) so the endpoint can
         share one guard across the request lifetime.
+    trace_feed:
+        Optional :class:`TraceFeedPort` for ADR-080 trace event
+        emission. When ``None``, trace emission is a no-op so tests
+        can omit it without breaking.
     """
 
     def __init__(
@@ -198,11 +205,13 @@ class TektosExecutorLoop:
         memory: MemoryPort,
         sandbox: SandboxProvider,
         resource_guard: ColossusResourceGuard,
+        trace_feed: TraceFeedPort | None = None,
     ) -> None:
         self._llm = llm
         self._memory = memory
         self._sandbox = sandbox
         self._resource_guard = resource_guard
+        self._trace_feed = trace_feed
 
     # ---- public API ---------------------------------------------------
 
@@ -312,6 +321,14 @@ class TektosExecutorLoop:
                 confidence=TEKTOS_EXECUTOR_CONFIDENCE_ATTEMPT_1,
                 result=TaskResult.SKIPPED,
             )
+            # ADR-080: emit ``succeeded`` trace event for skipped tasks.
+            await self._emit_trace_event(
+                change_id=plan.change_id,
+                task_index=task_index,
+                attempt_index=0,
+                status="succeeded",
+                task_text=task.text,
+            )
             return TaskExecution(
                 task_index=task_index,
                 task_text=task.text,
@@ -323,6 +340,15 @@ class TektosExecutorLoop:
         reject_stderr: str | None = None
 
         for attempt_index in range(1, TEKTOS_EXECUTOR_MAX_ATTEMPTS + 1):
+            # ADR-080: emit ``in_progress`` trace event for this attempt.
+            await self._emit_trace_event(
+                change_id=plan.change_id,
+                task_index=task_index,
+                attempt_index=attempt_index,
+                status="in_progress",
+                task_text=task.text,
+            )
+
             # Populate LoopGuard history so Stage 3.15 can gate on it.
             # We do NOT gate here (MAX_ATTEMPTS handles termination).
             fp = ActionFingerprint(
@@ -366,6 +392,16 @@ class TektosExecutorLoop:
                     reject_stderr=None,
                 )
                 attempts.append(attempt)
+
+                # ADR-080: emit ``succeeded`` trace event on clean apply.
+                await self._emit_trace_event(
+                    change_id=plan.change_id,
+                    task_index=task_index,
+                    attempt_index=attempt_index,
+                    status="succeeded",
+                    task_text=task.text,
+                )
+
                 confidence = (
                     TEKTOS_EXECUTOR_CONFIDENCE_ATTEMPT_1
                     if attempt_index == 1
@@ -410,6 +446,15 @@ class TektosExecutorLoop:
             # event's attributes to keep the graph terse.)
 
         # Exhausted the retry budget. Emit one FAILED event.
+        # ADR-080: emit ``failed`` trace event on retry exhaustion.
+        await self._emit_trace_event(
+            change_id=plan.change_id,
+            task_index=task_index,
+            attempt_index=TEKTOS_EXECUTOR_MAX_ATTEMPTS,
+            status="failed",
+            task_text=task.text,
+        )
+
         await self._emit_task_attempted(
             plan=plan,
             task=task,
@@ -548,8 +593,58 @@ class TektosExecutorLoop:
                 exc_info=True,
             )
 
+    # ---- TraceFeedPort emission (ADR-080) --------------------------
 
-# ── Helpers ─────────────────────────────────────────────────────────
+    async def _emit_trace_event(
+        self,
+        *,
+        change_id: str,
+        task_index: int,
+        attempt_index: int,
+        status: str,
+        task_text: str = "",
+    ) -> None:
+        """Emit a single :class:`TraceEvent` for one loop milestone.
+
+        ADR-080 requires two events per task attempt:
+        one ``in_progress`` on start, one ``succeeded``/``failed`` on
+        completion.  Skipped tasks emit a single ``succeeded`` event.
+        When ``_trace_feed`` is ``None`` (tests without it wired),
+        the call is a no-op rather than a crash.
+        """
+        if self._trace_feed is None:
+            return
+
+        trace_id = f"{change_id}::{task_index}::attempt-{attempt_index}"
+        span_id = uuid.uuid4().hex
+        now = datetime.now(timezone.utc)
+
+        event = TraceEvent(
+            event_id=uuid.uuid4().hex,
+            occurred_at=now,
+            plugin="tektos",
+            tool_name="executor_loop",
+            trace_id=trace_id,
+            span_id=span_id,
+            attributes={
+                "task_index": task_index,
+                "attempt_index": attempt_index,
+                "task_text": task_text,
+                "status": status,
+            },
+        )
+
+        try:
+            await self._trace_feed.publish(event)
+        except Exception:  # noqa: BLE001 — trace must not break run
+            log.warning(
+                "TraceFeedPort.publish failed for %s; continuing",
+                trace_id,
+                exc_info=True,
+            )
+
+
+# ── Helpers (standalone) ──────────────────────────────────────────────
 
 
 def _build_prompt(
