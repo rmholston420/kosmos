@@ -79,6 +79,13 @@ stage-3-13). 21 → 18 local branches.
 
 - 31 merged local branches deleted via `git branch -d` (refused-unless-merged
   construction): 51 → 20 local branches.
-- 53 merged remote branches on origin remain (phase/2.x–5.x, slice/5.x,
-  fix/…) — candidate for a `git push origin --delete` batch if desired
-  (separate explicit decision).
+- **Remote cleanup DONE (2026-12-11):** local remote-tracking refs were badly
+  stale (76 cached vs 15 true). Authoritative `git ls-remote` = 15 branches;
+  56 merged-into-main refs deleted via two `git push origin --delete` batches
+  (56 + 11-remainder). Final remote = **4** branches (main + 3 genuinely
+  unmerged: chore/governance-backend-validation +1, feat/spectacular-login-screen
+  +1, slice-5.11-frontend +2). keep-set ∩ delete-lists = 0 (disjoint by
+  construction, re-verified). 11 local unmerged branches preserved as the
+  recovery safety net. LESSON: always re-derive the delete set from
+  `git ls-remote` (authoritative), never from stale `git branch -r` tracking
+  refs — `git fetch` does not auto-prune vanished remote refs.
