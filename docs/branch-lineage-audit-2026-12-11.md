@@ -40,6 +40,12 @@ stage-3-13). 21 → 18 local branches.
 
 ## Merge implication for stage-3-13
 
+**OPERATOR JUDGMENT (2026-12-11): stage-3-13 and the forge-oh
+coder-planner-rebench lineage are DEFUNCT / SUPERSEDED — do not merge, do not
+revisit.** main has since advanced to Stage 14.11 (Tektos-Ultima GUI in the
+shell sidebar, `f2d371a`), well past the Stage 3.13–3.14b executor work. The
+merge analysis below is historical reference only.
+
 - main is **158 commits ahead** of stage-3-13's fork point (lineages diverged
   early August; main carried the August-10+ work).
 - stage-3-13's 47 genuinely-missing commits are **not** on any other surviving
@@ -74,6 +80,8 @@ stage-3-13). 21 → 18 local branches.
   = 0 (superseded).
 - Decision needed: whether coder-planner-rebench's bench harness + ADR-013
   lineage should land on main or stay a reference branch.
+  **RESOLVED (2026-12-11, operator): defunct/superseded — leave as frozen
+  remote reference, do not merge.**
 
 ## Rigpa-LMS companion cleanup (same session)
 
