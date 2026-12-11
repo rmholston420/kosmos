@@ -58,3 +58,11 @@ class TektosToolCallDenied(TektosError):
         super().__init__(message)
         self.approval_id = approval_id
         self.tool_name = tool_name
+
+
+class GoalNotFoundError(TektosError):
+    """Raised when a goal ID is not found in the ledger."""
+
+
+class GoalStatusError(TektosError):
+    """Raised when an invalid goal status transition is attempted."""

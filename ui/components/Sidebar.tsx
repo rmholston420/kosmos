@@ -17,6 +17,7 @@ import type { Route } from "../lib/kernel-client";
 // ADR-074/075 event-bus wiring. Duplicate sidebar entry removed 2026-08-01.
 const STATIC_ROUTES: Route[] = [
   { path: "/gnosis", label: "Gnosis (corpora)", icon: "database", lazy_module: "" },
+  { path: "/zetesis", label: "Zetesis (research)", icon: "search", lazy_module: "" },
 ];
 
 const JOB_ROUTES: { path: string; label: string; description: string }[] = [

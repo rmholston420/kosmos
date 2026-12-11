@@ -143,6 +143,10 @@ export default function QuarantineReviewPage() {
         </Link>
       </header>
 
+      {state.kind === "idle" && (
+        <p data-testid="quarantine-loading">Loading…</p>
+      )}
+
       {state.kind === "loading" && (
         <p data-testid="quarantine-loading">Loading…</p>
       )}

@@ -19,9 +19,10 @@ test.describe("Shell: route manifest + panel priority", () => {
     // path, producing two identical sidebar entries. Sidebar now de-dupes
     // by path and STATIC_ROUTES no longer includes `/zetesis`.
     await page.goto("/");
-    const zetesisLinks = page.getByTestId("sidebar-plugins").locator('a[href="/zetesis"]');
+    // Next.js trailingSlash: true emits hrefs with trailing slash.
+    const zetesisLinks = page.getByTestId("sidebar-plugins").locator('a[href="/zetesis/"]');
     await expect(zetesisLinks).toHaveCount(1);
-    const gnosisLinks = page.getByTestId("sidebar-plugins").locator('a[href="/gnosis"]');
+    const gnosisLinks = page.getByTestId("sidebar-plugins").locator('a[href="/gnosis/"]');
     await expect(gnosisLinks).toHaveCount(1);
   });
 
